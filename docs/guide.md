@@ -193,8 +193,10 @@ When Claude stops to ask before running something, the card says "Claude asks pe
 command. Click **Allow**, **Allow always** or **Deny** on the card; the board answers the prompt in the
 session for you (macOS and Linux).
 
-Antigravity cannot ask in the middle of a turn: a step outside what the board allows it (writing a file outside
-the project, say) is refused and its turn ends. The card then says "Antigravity asks permission" with that step in
+Antigravity runs in its Auto mode, as Claude cards do: it edits the project and runs commands in its sandbox
+without asking, and when a command has to leave the sandbox, Antigravity itself judges it and lets the safe ones
+through. It cannot ask in the middle of a turn: a step it will not take on its own (a risky command, or writing a
+file outside the project) is refused and its turn ends. The card then says "Antigravity asks permission" with that step in
 plain words and the same three buttons. Each one starts its next turn: **Allow** lets that one step through for
 that turn only, **Allow always** for the rest of the session, and **Deny** tells it to carry on without it. Your
 choice shows on the card as a reply.

@@ -339,7 +339,7 @@ def test_s13_argv_settings_cwd():
     for flag in ("-p=", "--input-format", "--output-format", "--model", "--mode", "--sandbox", "--settings", "--log-file"):
         assert flag in a, (flag, a)
     assert a[a.index("--input-format") + 1] == "stream-json" and a[a.index("--output-format") + 1] == "stream-json", a
-    assert a[a.index("--model") + 1] == "gemini-4-neon-high" and a[a.index("--mode") + 1] == "accept-edits", a
+    assert a[a.index("--model") + 1] == "gemini-4-neon-high" and a[a.index("--mode") + 1] == "auto", a
     log = a[a.index("--log-file") + 1]
     assert os.path.dirname(log) == os.path.join(BOARD, "agent_reports", "agy") and log.endswith("-1.agy.log"), log
     assert os.path.realpath(c["cwd"]) == os.path.realpath(PROJ), c["cwd"]
@@ -347,7 +347,7 @@ def test_s13_argv_settings_cwd():
     assert st["enableTerminalSandbox"] is True and st["toolPermission"] == "proceed-in-sandbox", st
     gitdir = os.path.realpath(os.path.join(PROJ, ".git"))
     skills = os.path.realpath(os.path.join(os.environ["HOME"], ".claude", "skills"))  # the global skills (S81 real run)
-    assert st["permissions"]["allow"] == [f"write_file({gitdir})", f"read_file({os.path.realpath(APP)})",
+    assert st["permissions"]["allow"] == [f"write_file({os.path.realpath(PROJ)})", f"write_file({gitdir})",f"read_file({os.path.realpath(APP)})",
                                           f"read_file({skills})", "mcp(*)", "read_url(*)"], st
     wait_state(m, sid, ("idle",))
 

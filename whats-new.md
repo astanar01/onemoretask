@@ -1,5 +1,9 @@
 # What's new
 
+## 2026-11-27
+
+- Antigravity cards and Antigravity code reviews now run in Auto, like Claude cards, so they stop to ask you much less. Safe steps just happen; only risky ones still ask on the card.
+
 ## 2026-11-26
 
 - With simple words on, when you have to do something yourself, the card still tells you the exact key to press or line to type.

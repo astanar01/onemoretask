@@ -11,9 +11,14 @@ Each session (a "conversation") lives in <board>/agent_reports/agy/:
 Measured on agy 1.5.14 (plan mwsc8ylwxqq3w, agy-facts.md "T1 answers"):
 - The prompt goes on stdin as one stream-json line, {"event": "user", "message": {"content": ...}} (`-p` with no text
   is refused); the turn ends when stdin closes.
-- --dangerously-skip-permissions overrides the sandbox, so the board never passes it. Instead: --mode accept-edits,
-  --sandbox and --settings with an allow list (settings()). A tool call that needs a yes is auto-denied and ends the
-  turn with an empty answer.
+- --dangerously-skip-permissions overrides the sandbox, so the board never passes it. Instead: --mode auto (Claude
+  cards run in auto mode too), --sandbox and --settings with an allow list (settings()). A tool call that needs a yes
+  is auto-denied and ends the turn with an empty answer.
+- --mode auto (agy 1.5.18): workspace edits and sandboxed commands run without asking, and a command that must leave
+  the sandbox is judged by Antigravity, the safe ones running without a yes. Headless agy always warns "--mode auto is
+  not available for this account": the check runs before login has loaded the rollout flags, and auto is set a
+  second later (a cwd write passes; with agentMode "" it is denied). Where auto really is off, agy falls back to the
+  default mode, which asks before every edit: the write_file(<cwd>) allow rule keeps edits going there.
 - step_update.usage is per step and input_tokens leaves out cache reads; result.usage is a running total of the whole
   conversation, so tokens are the sum of the steps.
 - MCP calls are tool steps named call_mcp_tool with ServerName / ToolName / Arguments.
@@ -44,6 +49,7 @@ DENIED = "Antigravity stopped: a step needed a yes it could not get"
 NO_ANSWER = "Antigravity stopped without an answer"
 NO_RESULT = "Antigravity ended without a result"
 SAFE_MODE = "proceed-in-sandbox"
+AGENT_MODE = "auto"
 PROCS = {}  # conversation id -> Popen of its running (or not yet reaped) turn
 
 
@@ -173,8 +179,9 @@ def _git(cwd, *args):
 def settings(cwd, read=(), write=(), git=True):
     """The --settings of a turn: the terminal sandbox on, sandboxed commands run without asking, and the allow list:
     the repo's git dir (a worktree commit writes there), the card worktrees when the repo top is not `cwd`, the board
-    app's folder (report.py) readable, MCP tools and web reads, then `read` / `write` extras."""
-    allow = []
+    app's folder (report.py) readable, MCP tools and web reads, then `read` / `write` extras. `cwd` itself is
+    writable: auto mode allows that anyway, and the rule keeps edits going if agy falls back to the default mode."""
+    allow = [f"write_file({os.path.realpath(cwd)})"]
     if git:
         common = _git(cwd, "rev-parse", "--git-common-dir")
         if common:
@@ -196,7 +203,7 @@ def settings(cwd, read=(), write=(), git=True):
 def argv(model, settings_json, agy_log, effort="", conversation=None):
     s = slug(model)
     a = AGY_CMD + ["-p=", "--input-format", "stream-json", "--output-format", "stream-json", "--model", s,
-                   "--mode", "accept-edits", "--sandbox", "--settings", settings_json, "--log-file", agy_log]
+                   "--mode", AGENT_MODE, "--sandbox", "--settings", settings_json, "--log-file", agy_log]
     if effort and not s.endswith(LEVELS):
         a += ["--effort", effort]
     if conversation:
