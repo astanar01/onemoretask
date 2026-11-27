@@ -12,7 +12,7 @@ Measured on agy 1.5.14 (plan mwsc8ylwxqq3w, agy-facts.md "T1 answers"):
 - The prompt goes on stdin as one stream-json line, {"event": "user", "message": {"content": ...}} (`-p` with no text
   is refused); the turn ends when stdin closes.
 - --dangerously-skip-permissions overrides the sandbox, so the board never passes it. Instead: --mode auto (Claude
-  cards run in auto mode too), --sandbox and --settings with an allow list (settings()). A tool call that needs a yes
+  cards run in auto mode too; answer-only cards and read-only workers stay in accept-edits, see argv()), --sandbox and --settings with an allow list (settings()). A tool call that needs a yes
   is auto-denied and ends the turn with an empty answer.
 - --mode auto (agy 1.5.18): workspace edits and sandboxed commands run without asking, and a command that must leave
   the sandbox is judged by Antigravity, the safe ones running without a yes. Headless agy always warns "--mode auto is
@@ -50,6 +50,7 @@ NO_ANSWER = "Antigravity stopped without an answer"
 NO_RESULT = "Antigravity ended without a result"
 SAFE_MODE = "proceed-in-sandbox"
 AGENT_MODE = "auto"
+LOCKED_MODE = "accept-edits"  # answer-only cards and read-only workers: argv()
 PROCS = {}  # conversation id -> Popen of its running (or not yet reaped) turn
 
 
@@ -200,10 +201,13 @@ def settings(cwd, read=(), write=(), git=True):
     return {"enableTerminalSandbox": True, "toolPermission": SAFE_MODE, "permissions": {"allow": allow}}
 
 
-def argv(model, settings_json, agy_log, effort="", conversation=None):
+def argv(model, settings_json, agy_log, effort="", conversation=None, locked=False):
+    """`locked`: an answer-only card or a read-only worker. Those stay in accept-edits: auto mode would let a command
+    it judges safe leave the sandbox and write into the read-only project (a `touch <project>/x` ran in auto and was
+    denied in accept-edits, measured 2026-11-27)."""
     s = slug(model)
     a = AGY_CMD + ["-p=", "--input-format", "stream-json", "--output-format", "stream-json", "--model", s,
-                   "--mode", AGENT_MODE, "--sandbox", "--settings", settings_json, "--log-file", agy_log]
+                   "--mode", LOCKED_MODE if locked else AGENT_MODE, "--sandbox", "--settings", settings_json, "--log-file", agy_log]
     if effort and not s.endswith(LEVELS):
         a += ["--effort", effort]
     if conversation:
@@ -492,7 +496,7 @@ def start(board, task_id, name, prompt, model, cwd, effort="", writable=None):
         st = settings(cwd)
     sj = json.dumps(st, separators=(",", ":"))
     agy_log = base + "-1.agy.log"
-    proc = _spawn(argv(model, sj, agy_log, effort), cwd, stdin_line(prompt), log, err)
+    proc = _spawn(argv(model, sj, agy_log, effort, locked=writable is not None), cwd, stdin_line(prompt), log, err)
     init = _wait_init(proc, log, 0)
     if not init:
         raise _fail(proc, err)
@@ -522,7 +526,8 @@ def resume(board, sid, message):
     agy_log = f"{base}-{turn}.agy.log"
     if meta.get("cwd"):
         os.makedirs(meta["cwd"], exist_ok=True)  # an answer-only temp folder: a restart may have emptied it
-    proc = _spawn(argv(meta.get("model"), _turn_settings(meta), agy_log, meta.get("effort"), sid),
+    proc = _spawn(argv(meta.get("model"), _turn_settings(meta), agy_log, meta.get("effort"), sid,
+                       locked=bool(meta.get("lock"))),
                   meta.get("cwd") or None, stdin_line(message), log, err)
     PROCS[sid] = proc
     meta.update(pid=proc.pid, pid_start=_pid_start(proc.pid), turns=turn, exit=None, turn_offset=offset,

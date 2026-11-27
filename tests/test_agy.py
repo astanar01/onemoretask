@@ -632,10 +632,13 @@ def test_s47_answer_only_lock():
     assert f"read_file({os.path.realpath(PROJ)})" in allow, allow
     assert f"write_file({os.path.realpath(BOARD)})" in allow and f"write_file({os.path.realpath(obs)})" in allow, allow
     assert not any(x.startswith("write_file(") and ".git" in x for x in allow), allow
+    # Not auto: it would let a command judged safe leave the sandbox and write into the project (review finding 1).
+    assert c["argv"][c["argv"].index("--mode") + 1] == "accept-edits", c["argv"]
     wait_state(m, sid, ("idle",))
     m.resume(BOARD, sid, "again")
     c2 = calls()[-1]
     assert os.path.realpath(c2["cwd"]) == os.path.realpath(c["cwd"]) and settings_of(c2["argv"]) == settings_of(c["argv"])
+    assert c2["argv"][c2["argv"].index("--mode") + 1] == "accept-edits", c2["argv"]
     wait_state(m, sid, ("idle",))
 
 

@@ -2,7 +2,7 @@
 
 ## 2026-11-27
 
-- Antigravity cards and Antigravity code reviews now run in Auto, like Claude cards, so they stop to ask you much less. Safe steps just happen; only risky ones still ask on the card.
+- Antigravity cards and Antigravity code reviews now run in Auto, like Claude cards, so they stop to ask you much less. Safe steps just happen; only risky ones still ask on the card. Cards that may only read keep asking first, so they still cannot change your project.
 
 ## 2026-11-26
 

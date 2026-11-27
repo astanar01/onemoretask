@@ -82,7 +82,7 @@ def main(argv=None):
         cwd = work
     else:
         st = agy.settings(cwd)
-    args = agy.argv(a.model, json.dumps(st, separators=(",", ":")), base + ".agy.log")
+    args = agy.argv(a.model, json.dumps(st, separators=(",", ":")), base + ".agy.log", locked=a.read_only)
     proc = procs._spawn(args, cwd, agy.stdin_line(prompt), log, err)
     meta = {"task": a.task, "name": a.name, "model": a.model, "cwd": cwd, "log": log, "err": err, "started": started,
             "pid": proc.pid, "pid_start": procs._pid_start(proc.pid), "readOnly": a.read_only, "exit": None}

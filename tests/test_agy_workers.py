@@ -121,6 +121,7 @@ def test_s41a_argv_and_cwd():
     for flag in ("-p=", "--input-format", "--output-format", "--model", "--mode", "--sandbox", "--settings"):
         assert flag in a, (flag, a)
     assert a[a.index("--model") + 1] == "gemini-3.8-flash-low" and "--dangerously-skip-permissions" not in a, a
+    assert a[a.index("--mode") + 1] == "auto", a
     assert os.path.realpath(c["cwd"]) == os.path.realpath(proj) and c["prompt"] == "make hello\nmore", c
 
 
@@ -206,6 +207,7 @@ def test_s41f_read_only():
     assert os.path.realpath(c["cwd"]) != os.path.realpath(proj), c["cwd"]
     assert f"read_file({os.path.realpath(proj)})" in allow and f"write_file({os.path.realpath(p.board)})" in allow, allow
     assert not any(x.startswith("write_file(") and ".git" in x for x in allow), allow
+    assert c["argv"][c["argv"].index("--mode") + 1] == "accept-edits", c["argv"]  # not auto (review finding 1)
 
 
 def test_s42_lead_settings():
