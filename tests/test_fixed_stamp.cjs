@@ -121,3 +121,88 @@ assert.deepEqual(open('Finding 1 (major): a — fixed\n\n- Now: x\n\nFinding 3 (
   'titles ending "fixed" get no Fix button; "— not fixed" keeps one');
 assert.deepEqual(open(review), ['1'], "the reviewer's own finding keeps its Fix button");
 console.log('ok fixed stamp');
+
+// A fix check that lists its verdicts as bullets (seen on a real card): each verdict is its own stamped box, its
+// status words as the title and the proof under it, not a bullet list.
+const verdicts = fmt(`Fix check passed for commits \`b7d91487\` and \`f47d4ac8\`: all 3 findings are fixed.
+
+- Finding 1 (major): fixed, behavior kept (re-ran pack and \`_one_triangle()\` repros headless: \`far_placed=0\` across all 117 copies).
+- Finding 2 (minor): fixed, behavior kept (re-ran \`_copy()\` repros: \`bad_light=0\`).
+- Finding 3 (minor): not fixed: the repro still prints \`bad_mesh=2\`.
+
+Checked commits \`b7d91487\`, level: low.`);
+const vb = boxes(verdicts);
+assert.equal(vb.length, 3, 'three verdict boxes');
+assert.match(vb[0], /^ major fixed".*fstamp/, 'verdict 1 is a stamped box');
+assert.match(vb[1], /^ minor fixed".*fstamp/, 'verdict 2 is a stamped box');
+assert.doesNotMatch(vb[2], /fixed"|fstamp/, 'a "not fixed" verdict gets no stamp');
+assert.match(verdicts, /<div class="ftitle">Behavior kept<\/div><div class="fdetail">re-ran pack and <code>_one_triangle\(\)<\/code> repros headless: <code>far_placed=0<\/code> across all 117 copies<\/div>/, 'status as title, proof under it');
+assert.match(verdicts, /<div class="ftitle">Not fixed<\/div><div class="fdetail">the repro still prints/);
+assert.doesNotMatch(verdicts, /<div class="li">[^<]*Finding/, 'no verdict is left as a plain bullet');
+assert.match(verdicts, /Checked commits/, 'the closing line stays');
+assert.deepEqual(open('- Finding 1 (major): fixed, behavior kept (x).\n- Finding 2 (minor): not fixed: y'), [], 'verdict bullets get no Fix button');
+// The same verdict written as a plain line is boxed too.
+assert.match(fmt('Finding 1 (major): fixed, behavior kept (re-ran the repro).'), /^<div class="finding major fixed">.*<div class="ftitle">Behavior kept<\/div><div class="fdetail">re-ran the repro<\/div><\/div>$/);
+// A short status line stays one line, bullet or not.
+assert.match(fmt('- Finding 1 (major): fixed'), /<div class="fline fixed">/);
+// A bullet verdict with its own indented bullets keeps them inside; the next top-level bullet is outside.
+const nested = fmt('- Finding 1 (major): fixed, behavior kept (ran it)\n  - extra proof\n- Other note');
+assert.match(nested, /<div class="finding major fixed">.*extra proof<\/div><\/div><div class="li">Other note<\/div>$/);
+// A recap's "(not fixed):" form.
+assert.match(fmt('- **Finding 1 (not fixed):** `og:image` needs a full URL.'), /<div class="finding"><div class="fhead"><span class="fnum">Finding 1<\/span><\/div><div class="ftitle">Not fixed<\/div><div class="fdetail"><code>og:image<\/code> needs a full URL\.<\/div>/);
+
+// A fixer's report with no "Fixed" words at all (seen on a real card): in a fix report (isFixReport) every box is
+// stamped, unless it says it was skipped or not fixed.
+const fixer = `Both findings fixed
+
+Finding 1 (major): Connected AI apps cannot see a spell's effects
+
+- Where: \`GetEntity.php:114\`
+- What changed: an app now gets the spell's effects too.
+- Kept the same: what apps can write.
+- Proof: before the fix it failed; now the bug is not reproduced any more.
+
+Finding 2 (minor): Broken effect data can crash the spell page
+
+- What changed: the page checks the type first.
+
+Finding 3 (minor): The hint is vague
+
+- Status: skipped, the owner likes it.
+
+Finding 4 (low): Old cache — kept as it is
+
+- Why: you said so.`;
+const fx = boxes(vm.runInContext('fmtMsgRaw', ctx)(fixer, true));
+assert.equal(fx.length, 4);
+assert.match(fx[0], /^ major fixed".*fstamp/, 'fix report: box 1 stamped (a Proof row mentioning "not reproduced" does not undo it)');
+assert.match(fx[1], /^ minor fixed".*fstamp/, 'fix report: box 2 stamped');
+assert.doesNotMatch(fx[2], /fixed"|fstamp/, 'a "Status: skipped" row stays unstamped');
+assert.doesNotMatch(fx[3], /fixed"|fstamp/, 'a "kept as it is" title stays unstamped');
+assert.doesNotMatch(fmt(fixer), /fstamp/, 'the same text outside a fix report gets no stamp');
+assert.match(vm.runInContext('fmtMsgRaw', ctx)('Finding 1 is fixed. The kid stays full longer.', true), /fline fixed.*fstamp/, 'a one-line fix note');
+
+// isFixReport: Claude's done after a review's report and a fix request; not the review itself, not an answer to a
+// question about it.
+vm.runInContext(html.slice(html.indexOf('function isFixReport'), html.indexOf('\n}\n', html.indexOf('function isFixReport')) + 3), ctx);
+const isFix = vm.runInContext('isFixReport', ctx);
+const L = [
+  { from: 'claude', status: 'done', message: 'built it' },
+  { from: 'you', status: 'review', message: 'Code review started' },
+  { from: 'claude', status: 'done', message: 'Finding 1 …' },
+  { from: 'you', status: 'reply', message: 'explain finding 1' },
+  { from: 'claude', status: 'done', message: 'Finding 1 means …' },
+  { from: 'you', status: 'reply', message: 'Sent the review findings back to Claude: Fix finding 1' },
+  { from: 'claude', status: 'done', message: 'Finding 1 …' },
+];
+assert.deepEqual(L.map((_, k) => isFix(L, k)), [false, false, false, false, false, false, true]);
+
+// A clean fix check goes back to be read, not fixed (checkAllGood).
+const cg = html.indexOf('function checkAllGood');
+vm.runInContext('const FIX_CHECK_STARTED = "Fix check started by the board";' + html.slice(cg, html.indexOf('\n}\n', cg) + 3), ctx);
+const good = vm.runInContext('checkAllGood', ctx);
+const C = (msg, rev = 'Fix check started by the board (task model, session x)') => [{ from: 'you', status: 'review', message: rev }, { from: 'claude', status: 'done', message: msg }];
+assert.equal(good(C('Fix check passed.\n\n- Finding 1 (major): fixed, behavior kept (ran it).')), true);
+assert.equal(good(C('Finding 1 (major): still broken\n\n- Where: `a:1`')), false, 'an open finding needs a fix');
+assert.equal(good(C('No findings.', 'Code review started (task model, session x)')), false, 'a first review is not a fix check');
+console.log('ok verification boxes');

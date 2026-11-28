@@ -618,7 +618,11 @@ USER_SAYS = ("reply", "note")
 # they typed nothing.
 HANDBACK = "Sent the review findings back to {}: "
 HANDBACK_ASK = "Fix the findings you agree with; say which ones you skip and why."
-_HANDBACK = re.compile("^" + re.escape(HANDBACK).replace(r"\{\}", r"\w+"))
+# A fix check that left nothing open goes back to be read, not fixed again: its own board line and default word.
+HANDBACK_CHECK = "Sent the fix check back to {}: "
+HANDBACK_CHECK_ASK = "Read the fix check. If everything is good, finish the task."
+_HANDBACK = re.compile("^(?:" + re.escape(HANDBACK).replace(r"\{\}", r"\w+") + "|"
+                       + re.escape(HANDBACK_CHECK).replace(r"\{\}", r"\w+") + ")")
 
 
 def latest_user_text(board, task_id):
@@ -627,7 +631,7 @@ def latest_user_text(board, task_id):
     for e in reversed(read(board, task_id)):
         if e.get("from") == "you" and e.get("status") in USER_SAYS:
             said = _HANDBACK.sub("", e.get("message", ""), count=1).strip()
-            if said and said != HANDBACK_ASK:
+            if said and said not in (HANDBACK_ASK, HANDBACK_CHECK_ASK):
                 return said
     try:
         with open(os.path.join(board, "tasks.json"), encoding="utf-8") as f:

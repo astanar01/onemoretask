@@ -2049,7 +2049,8 @@ FIX_RULES = (
     "feature, a check or a test to make a repro pass. If the only fix would change what the user sees or can do, do "
     "not commit: ask on the card with options. Verify both the finding's repro and the main path the task notes "
     "describe. Commit (never push unless the user tells you to). The done report says, per finding, what changed and "
-    "what behavior was kept, and names the fix commits: the board then starts a short check of the fix.")
+    "what behavior was kept, and names the fix commits: the board then starts a short check of the fix. Head each "
+    'finding in it as "Finding N (severity): title — fixed" (or "— skipped" with why): the card stamps it Fixed.')
 
 
 @one_per_card
@@ -2143,6 +2144,10 @@ def review_worker(log, t):
                 fallback)
 
 
+# The card line a fix check starts with (fix_check); the page's FIX_CHECK_STARTED reads it too.
+FIX_CHECK_STARTED = "Fix check started by the board"
+
+
 @one_per_card
 def handback(p, task_id, text=""):
     """Send the last code review's findings to the session that did the work, e.g. a Codex review back to the Claude
@@ -2166,12 +2171,24 @@ def handback(p, task_id, text=""):
     if not s:
         raise LookupError("the session that did the work no longer exists")
     rev = CLI_NAMES.get(cli_of(info), "Claude")
-    ask = text.strip() or reports.HANDBACK_ASK
-    message = "\n\n".join([f"A {rev} code review looked at your commits on this task. Its report:", findings[-1],
-                           "The user says: " + ask, "Make the fixes: " + FIX_RULES])
+    # A fix check with nothing left open, sent back with no typed word: read it and finish, nothing to fix.
+    check = (not text.strip() and (log[i].get("message") or "").startswith(FIX_CHECK_STARTED)
+             and not open_findings(findings[-1]))
+    if check:
+        ask = reports.HANDBACK_CHECK_ASK
+        message = "\n\n".join([
+            f"A {rev} fix check looked at your fix commits on this task. Its report:", findings[-1],
+            "The user says: " + ask,
+            "The check found nothing left to fix: do not change code. Read it. If you agree everything is good, post "
+            "your done report saying the fix was checked and the task is finished. If you think something in it is "
+            "wrong, say so on the card and ask before changing anything."])
+    else:
+        ask = text.strip() or reports.HANDBACK_ASK
+        message = "\n\n".join([f"A {rev} code review looked at your commits on this task. Its report:", findings[-1],
+                               "The user says: " + ask, "Make the fixes: " + FIX_RULES])
     aid = resume(p, {"id": worker, "sessionId": s.get("sessionId")}, message + board_tail(p, task_id))
-    reports.append(p.board, task_id, "reply", reports.HANDBACK.format(CLI_NAMES[cli_of(s)]) + ask,
-                   "you", session=aid)
+    line = reports.HANDBACK_CHECK if check else reports.HANDBACK
+    reports.append(p.board, task_id, "reply", line.format(CLI_NAMES[cli_of(s)]) + ask, "you", session=aid)
     WATCH.expect(p, task_id, aid)
     return aid
 
@@ -2308,7 +2325,7 @@ def fix_check(p, task_id):
         "(the board owns it).", "", *card_lines(rep, simple=simple_words(state))])
     aid = start_session(p, task_id, "fix check: " + t["title"][:52], prompt, use,
                         "" if model else t["agent"].get("effort") or "")
-    reports.append(p.board, task_id, "review", f"Fix check started by the board ({model or 'task model'}, session {aid})",
+    reports.append(p.board, task_id, "review", f"{FIX_CHECK_STARTED} ({model or 'task model'}, session {aid})",
                    "you", session=aid, cli=cli_of_model(use))
     WATCH.expect(p, task_id, aid)
     return aid

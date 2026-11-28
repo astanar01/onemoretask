@@ -451,6 +451,47 @@ def alive(pid):
     return bool(stat) and not stat.startswith("Z")
 
 
+# --- a clean fix check sent back is read, not fixed again; a typed word or an open finding still asks for fixes
+p7 = project("checkback")
+server.write_board(p7, {"version": 1, "columns": [{"id": "c", "name": "Review", "role": "review"}],
+                        "tasks": [{"id": "t1", "title": "Keep drafts", "notes": "", "column": "c",
+                                   "agent": {"id": "w1", "started": started, "model": "opus"}}]})
+A(p7.board, "t1", "launch", "Sent", "you", session="w1")
+A(p7.board, "t1", "done", "Built it", "claude", session="w1")
+A(p7.board, "t1", "review", "Code review started (sonnet, session r1)", "you", session="r1", cli="codex")
+A(p7.board, "t1", "done", FINDINGS, "claude", session="r1")
+A(p7.board, "t1", "reply", "Fix finding 1", "you", session="w2")
+A(p7.board, "t1", "done", "Finding 1 (major): Save loses the draft — fixed", "claude", session="w2")
+A(p7.board, "t1", "review", server.FIX_CHECK_STARTED + " (sonnet, session fc1)", "you", session="fc1", cli="codex")
+A(p7.board, "t1", "done", "Fix check passed.\n\n- Finding 1 (major): fixed, behavior kept (re-ran the repro).", "claude",
+  session="fc1")
+server.projects = lambda: [p7]
+server.WATCH.cache.pop((p7.id, "t1"), None)
+handed = []
+server.all_sessions = lambda p: [{"id": w, "sessionId": "s" + w} for w in ("w2", "w3")]
+server.resume = lambda p, info, message: handed.append(message) or "w3"
+server.handback(p7, "t1")
+last = server.reports.read(p7.board, "t1")[-1]
+check(handed and "do not change code" in handed[0] and "Make the fixes" not in handed[0]
+      and "Fix the findings you agree with" not in handed[0] and "fixed, behavior kept" in handed[0],
+      "hand-back of a clean fix check: read it and finish, no fix ask")
+check(last["message"] == "Sent the fix check back to Claude: " + server.reports.HANDBACK_CHECK_ASK,
+      f"hand-back of a clean fix check: its own card line ({last['message']!r})")
+check(server.reports.latest_user_text(p7.board, "t1") != server.reports.HANDBACK_CHECK_ASK,
+      "the default read-it word is not taken as the user's language sample")
+server.WATCH.cache.pop((p7.id, "t1"), None)
+handed.clear()
+server.handback(p7, "t1", "fix it anyway")
+check(handed and "Make the fixes" in handed[0] and "The user says: fix it anyway" in handed[0],
+      "a typed word on a clean fix check still goes as a fix ask")
+A(p7.board, "t1", "review", server.FIX_CHECK_STARTED + " (sonnet, session fc2)", "you", session="fc2", cli="codex")
+A(p7.board, "t1", "done", "Finding 1 (major): Save now closes the draft\n\n- Where: `app.py:4`", "claude", session="fc2")
+server.WATCH.cache.pop((p7.id, "t1"), None)
+handed.clear()
+server.handback(p7, "t1")
+check(handed and "Make the fixes" in handed[0] and "Fix the findings you agree with" in handed[0],
+      "a fix check with an open finding still asks for fixes")
+
 if os.name == "posix":
     for name, kill in (("Run app stop", server._kill), ("Codex turn stop", server.codex._kill)):
         pidfile = os.path.join(TMP, f"child-{len(name)}.pid")

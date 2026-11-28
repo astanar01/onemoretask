@@ -456,6 +456,7 @@ body.view-plan #search { visibility: hidden; }
 .md .fstamp { margin-left: auto; color: var(--ok); background: var(--ok-bg); border: 2px solid var(--ok); border-radius: 8px; padding: 4px 18px; font-size: calc(28px * var(--ts)); font-weight: 800; letter-spacing: .12em; line-height: 1.2; text-transform: uppercase; transform: rotate(-3deg); white-space: nowrap; }
 .md .fline .fstamp { margin-left: 0; font-size: calc(13px * var(--ts)); padding: 1px 10px; border-width: 1.5px; transform: none; }
 .md .fnum { font-size: calc(12px * var(--ts)); font-weight: 600; color: var(--muted); letter-spacing: .01em; }
+.md .fdetail { line-height: 1.6; }
 .md .ftitle { font-size: calc(16.5px * var(--ts)); font-weight: 650; line-height: 1.35; margin: 0 0 14px; letter-spacing: -.01em; }
 .md .finding .li:has(> .flbl) { display: grid; grid-template-columns: 7.5em 1fr; column-gap: 14px; padding: 6px 0; margin: 0; }
 .md .finding .li:has(> .flbl)::before { content: none; }
@@ -2465,7 +2466,8 @@ function addSuggested(k) {
 function msgChoices(shown, i) {
   const e = shown[i], parts = e.status === "question" && e.from !== "you" && !e.decision && !(Array.isArray(e.options) && e.options.length) ? qParts(e) : [];
   const split = parts.length ? partSplit(e, parts) : null;
-  return split ? qChoices(shown, i, split) : `<div class="msg md">${fmtMsg(e.message)}</div>${qChoices(shown, i)}`;
+  const log = (agents[openId] && agents[openId].log) || shown, k = log.indexOf(e);
+  return split ? qChoices(shown, i, split) : `<div class="msg md">${fmtMsg(e.message, k < 0 ? isFixReport(shown, i) : isFixReport(log, k))}</div>${qChoices(shown, i)}`;
 }
 function qChoices(shown, i, split) {
   const e = shown[i];
@@ -2506,6 +2508,15 @@ function reviewFindings(text) {
     if (bullets && !fixed && !out.some((f) => f.n === m[1])) out.push({ n: m[1], title: m[2] });
   });
   return out;
+}
+// The card line a fix check starts with (server.FIX_CHECK_STARTED).
+const FIX_CHECK_STARTED = "Fix check started by the board";
+// The last review is a fix check and its report (the last one, as server.handback takes it) leaves nothing open.
+function checkAllGood(log) {
+  const r = log.findLastIndex((x) => x.status === "review");
+  if (r < 0 || !String(log[r].message || "").startsWith(FIX_CHECK_STARTED)) return false;
+  const e = log.slice(r + 1).reverse().find((x) => x.from === "claude" && ["done", "answer", "question"].includes(x.status));
+  return !!e && !reviewFindings(e.message).length;
 }
 // "Fix everything" / "Fix finding N" under a code review's findings: buttons you pick (several at once), then Send.
 // Picks live in fixSel (key -> Set of finding numbers) since polls re-render; Conversation and Summary share them.
@@ -3351,7 +3362,9 @@ function nextAction(t, ag, g) {
   const markDone = (cls = "primary") => act(window.t("Mark as done"), cls, () => { moveToDone(t.id); closeDetail(); }, { title: window.t("Move this task to the done column. The worktree and its changes stay as they are.") });
   const askReview = (cls = "primary") => act(window.t("Review code"), cls, () => startReview(t), { pick: true, title: window.t("A fresh {who} session code-reviews this task's commits and posts its findings here", { who: reviewer(t) }) });
   // A finished review by the other agent (Codex on Claude's work, or the reverse): its findings can go back to the worker.
-  const handBack = () => ag && ag.handback && claudeReviewed(ag) && replyOpen(t) ? [act(window.t("Send findings to {who}", { who: ag.handback }), "primary", () => sendFindingsBack(t), { icon: "back", title: window.t("The {who} session that did the work gets the review's findings and fixes them. Text in the reply box says which ones; empty = the ones it agrees with", { who: ag.handback }) })] : [];
+  const handBack = () => !(ag && ag.handback && claudeReviewed(ag) && replyOpen(t)) ? []
+    : checkAllGood(ag.log || []) ? [act(window.t("Send check to {who}", { who: ag.handback }), "primary", () => sendFindingsBack(t), { icon: "back", title: window.t("The {who} session that did the work reads the fix check and finishes the task if all is good. Nothing is fixed again", { who: ag.handback }) })]
+    : [act(window.t("Send findings to {who}", { who: ag.handback }), "primary", () => sendFindingsBack(t), { icon: "back", title: window.t("The {who} session that did the work gets the review's findings and fixes them. Text in the reply box says which ones; empty = the ones it agrees with", { who: ag.handback }) })];
   // Review code is always on offer next to merge; it never gates the merge.
   const review = (cls = "sec") => canReview(t) ? [askReview(cls)] : [];
   const runApp = () => act(window.t("Run app"), "sec", () => worktreeAction(t, "run"), { icon: "play", title: window.t("Starts the app from this task's worktree so you can try the changes. Claude works out how the first time; after that the board does it alone") });
@@ -3639,7 +3652,7 @@ function renderSummary(t) {
   const latest = [...log].reverse().find((e) => e.from !== "you" && e.status !== "note");
   const box = $("#d-sum-result");
   let html;
-  if (rep) html = `<div class="sum-label">${rep.status === "recap" ? window.t("Recap") : rep.status === "answer" ? window.t("Answer") : window.t("Result")} · ${entryWho(rep, t)} · ${esc(fmt(rep.at))}</div><div class="sum-result"><div class="md">${fmtMsg(rep.message)}</div></div>`;
+  if (rep) html = `<div class="sum-label">${rep.status === "recap" ? window.t("Recap") : rep.status === "answer" ? window.t("Answer") : window.t("Result")} · ${entryWho(rep, t)} · ${esc(fmt(rep.at))}</div><div class="sum-result"><div class="md">${fmtMsg(rep.message, isFixReport(log, log.indexOf(rep)))}</div></div>`;
   else if (latest) html = `<div class="sum-label">${window.t("No final report yet")} · ${window.t("latest {status}", { status: esc(latest.status) })} · ${esc(fmt(latest.at))}</div><div class="sum-result"><div class="md">${fmtMsg(latest.message)}</div></div>`;
   else html = `<div class="sum-empty">${(ag && ag.phase === "working") || (!t.agent && launchOf(t)) ? window.t("Claude has not reported anything yet.") : window.t("No report from Claude on this task.")}</div>`;
   html = cliWorkHtml(t, log) + html;
@@ -4063,15 +4076,17 @@ async function sendFindingsBack(t, pick, keep) {
   const ag = agents[t.id], to = ag && ag.handback;
   if (!to) return;
   const chose = typeof pick === "string", typed = chose ? "" : $("#d-reply").value.trim();
-  const text = (chose ? pick.trim() : typed) || "Fix the findings you agree with; say which ones you skip and why.";
-  const pm = addPending(t, "reply", `Sent the review findings back to ${to}: ${text}`, []), pid = P;
+  // A fix check that left nothing open goes back to be read, not fixed again (server.handback does the same).
+  const check = !chose && !typed && checkAllGood(ag.log || []);
+  const text = (chose ? pick.trim() : typed) || (check ? "Read the fix check. If everything is good, finish the task." : "Fix the findings you agree with; say which ones you skip and why.");
+  const pm = addPending(t, "reply", `${check ? "Sent the fix check back to" : "Sent the review findings back to"} ${to}: ${text}`, []), pid = P;
   if (!chose) setReplyDraft(t.id, "");
-  setStatus(window.t("Sending the findings to {name}…", { name: to }));
+  setStatus(check ? window.t("Sending the fix check to {name}…", { name: to }) : window.t("Sending the findings to {name}…", { name: to }));
   refreshAgent(t); render();
   try {
     await post("/api/agent/handback", { p: P, taskId: t.id, text });
     pm.state = "sent";
-    setStatus(window.t("{name} is fixing the review findings", { name: to }));
+    setStatus(check ? window.t("{name} is reading the fix check", { name: to }) : window.t("{name} is fixing the review findings", { name: to }));
   } catch (e) {
     dropPending(t, pm);
     const back = chose ? keep : typed;
@@ -4900,16 +4915,43 @@ const FIXED_ROW = /^(?:\*\*)?(?:Fixed\b[^:\n]{0,40}:|(?:Status|Result|Outcome):(
 const FIXED_LINE = /^fixed\b[.:]?/i;
 // A fixer's title saying it: "Finding 1 (major): title — fixed", "title (fixed)". Not "— not fixed".
 const FIXED_TAIL = /(?:\s+(?:[—–]|-{1,2})\s*|:\s*|\s*\(\s*)fixed\.?\s*\)?\s*$/i;
+// "Finding 1 (major): title": number, severity, the rest.
+const FIND_RE = /^(?:\*\*)?(Finding \d+)\b(?:\W*?(critical|major|high|minor|medium|low|nit)\b)?[^\w*]*(?:\*\*)?\s*(.*?)(?:\*\*)?\s*$/i;
 const FIXED_STAMP = () => `<span class="fstamp">${esc(window.t("Fixed"))}</span>`;
+// A fix check's one-line verdict on a finding: "fixed, behavior kept (what it re-ran …)", "not fixed: why",
+// a recap's "(not fixed):** why". Gives the status words and the detail after them, or null.
+function findStatus(s) {
+  let m = s.match(/^((?:not |partly |partially )?fixed)\):?(?:\*\*)?:?\s*([\s\S]+)$/i);
+  if (m) return { fixed: !/^(?:not|part)/i.test(m[1]), status: m[1], detail: m[2].trim() };
+  if (!(m = s.match(/^((?:not |partly |partially )?fixed\b[^(:;—–]{0,60}?)\s*([(:;—–])\s*([\s\S]+)$/i))) return null;
+  const detail = (m[2] === "(" ? m[3].replace(/\)\.?\s*$/, "") : m[3]).trim();
+  return detail ? { fixed: !/^(?:not|part)/i.test(m[1]), status: m[1].replace(/[\s,.]+$/, ""), detail } : null;
+}
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+// A report that answers a fix request: Claude's "done" after a code review's findings report and a card message asking
+// for a fix (a Fix button, "fix 1 and 3", a hand-back). Its findings are the fixed ones, however the fixer worded them.
+function isFixReport(log, k) {
+  const e = log[k];
+  if (!e || e.from !== "claude" || e.status !== "done") return false;
+  const r = log.slice(0, k).findLastIndex((x) => x.status === "review");
+  const rep = r < 0 ? -1 : log.findIndex((x, j) => j > r && j < k && x.from !== "you" && x.status === "done");
+  return rep >= 0 && log.slice(rep + 1, k).some((x) => x.from === "you" && (x.status === "reply" || x.status === "note") && /\bfix/i.test(String(x.message || "")));
+}
+// A finding the fixer did not fix: its title or one of its rows says so.
+const NOT_FIXED = /\b(?:not fixed|unfixed|skipped|kept as (?:it )?is|left as (?:it )?is|won['’]t fix|not reproduced)\b/i;
+// A row that says it: "Status: skipped", "Not fixed: …" (not a Proof row that merely mentions "not reproduced any more").
+const NOT_FIXED_ROW = /^(?:\*\*)?(?:(?:Status|Result|Outcome|Verdict)\s*:\s*(?:\*\*)?\s*)?(?:not fixed|unfixed|skipped|kept as (?:it )?is|left as (?:it )?is|won['’]t fix|not reproduced)\b/i;
 // The same messages are formatted again on every poll of an open card: keep what each text gave.
 const fmtMsgMemo = new Map();
-function fmtMsg(text) {
-  if (typeof text !== "string") return fmtMsgRaw(text);
-  let h = fmtMsgMemo.get(text);
-  if (h === undefined) { if (fmtMsgMemo.size > 500) fmtMsgMemo.clear(); fmtMsgMemo.set(text, h = fmtMsgRaw(text)); }
+function fmtMsg(text, fixMode = false) {
+  if (typeof text !== "string") return fmtMsgRaw(text, fixMode);
+  const key = (fixMode ? "F" : "-") + text;
+  let h = fmtMsgMemo.get(key);
+  if (h === undefined) { if (fmtMsgMemo.size > 500) fmtMsgMemo.clear(); fmtMsgMemo.set(key, h = fmtMsgRaw(text, fixMode)); }
   return h;
 }
-function fmtMsgRaw(text) {
+// fixMode (isFixReport): every finding box gets the FIXED stamp unless it says it was not fixed (NOT_FIXED).
+function fmtMsgRaw(text, fixMode = false) {
   let out = "", gap = false, fence = null, table = null, fnd = false;
   const flushTable = () => { if (table) { out += fmtTable(table); table = null; } };
   // A review finding ("Finding N (major): title" and the bullets under it) is one boxed card; the box closes at the
@@ -4918,11 +4960,13 @@ function fmtMsgRaw(text) {
   let inFix = false;
   // A box whose own bullets say it was fixed ("Fixed: …", "Status: fixed") gets the green FIXED stamp. The bullets come
   // after the box opened, so its opening tag is swapped once the box closes.
-  let fAt = -1, fOpen = "", fOpenFixed = "", fFixed = false, tailFixed = false;
+  // fndBul: the box came from a "- Finding N: …" bullet, so the next top-level bullet closes it (only its indented
+  // bullets belong to it).
+  let fAt = -1, fOpen = "", fOpenFixed = "", fFixed = false, tailFixed = false, fndBul = false, fAuto = false;
   const closeFnd = () => {
     if (!fnd) return;
-    if (fFixed) out = out.slice(0, fAt) + fOpenFixed + out.slice(fAt + fOpen.length);
-    out += `</div>`; fnd = false; inFix = false; fFixed = false;
+    if (fFixed || fAuto) out = out.slice(0, fAt) + fOpenFixed + out.slice(fAt + fOpen.length);
+    out += `</div>`; fnd = false; inFix = false; fFixed = false; fndBul = false; fAuto = false;
   };
   const BUL = /^(\s*)([-*]|\d+\.) (.*)/;
   // An indented line right under a bullet is that bullet's wrapped text: join it on.
@@ -4945,7 +4989,9 @@ function fmtMsgRaw(text) {
     let m, l = raw;
     const li = l.match(BUL);
     const isFence = /^\s*```/.test(l);
-    if (fnd && !li && !isFence) closeFnd();
+    if (fnd && (!li && !isFence || fndBul && li && !li[1])) closeFnd();
+    // A fix check lists its verdicts as bullets: "- Finding 1 (major): fixed, behavior kept (…)". Boxed like a finding.
+    const fb = li && !li[1] && FIND_RE.test(li[3]);
     if (gap && !fnd) out += `<div class="gap"></div>`;
     gap = false;
     if (isFence) { fence = []; return; }
@@ -4954,20 +5000,31 @@ function fmtMsgRaw(text) {
     if (h) l = h[2];
     // "Finding 1 (major): title" → tag + number on one line, the title under it. With no bullets under it
     // (a status line like "Finding 1 (major): fixed") it stays one plain line, not an empty card.
-    if ((m = l.match(/^(?:\*\*)?(Finding \d+)\b(?:\W*?(critical|major|high|minor|medium|low|nit)\b)?[^\w*]*(?:\*\*)?\s*(.*?)(?:\*\*)?\s*$/i))) {
+    if ((m = (fb ? li[3] : l).match(FIND_RE))) {
       closeFnd();
       const sev = m[2] ? SEV[m[2].toLowerCase()] : "";
       const tag = m[2] ? `<span class="ftag ${sev}">${m[2]}</span>` : "";
       // A title ending "— fixed" gets the stamp in place of those words.
       if (m[3] && FIXED_TAIL.test(m[3])) { m[3] = m[3].replace(FIXED_TAIL, ""); if (!m[3]) m[3] = "fixed"; else tailFixed = true; }
-      if (BUL.test(lines.slice(i + 1).find((x) => x.trim()) || "")) {
-        fnd = true; fFixed = tailFixed || FIXED_LINE.test(m[3]); tailFixed = false;
-        const head = (cls, stamp) => `<div class="finding${sev ? " " + sev : ""}${cls}"><div class="fhead">${tag}<span class="fnum">${m[1]}</span>${stamp}</div>`;
+      const next = lines.slice(i + 1).find((x) => x.trim()) || "";
+      const st = !tailFixed && m[3] ? findStatus(m[3]) : null;
+      // The title: a verdict's status words ("Behavior kept"; the stamp says fixed), else the finding's title; a long
+      // sentence with no status reads better as plain text under the head.
+      const long = !st && m[3].length > 120;
+      const title = st ? cap(st.fixed ? st.status.replace(/^fixed\b[\s,.;]*/i, "") : st.status) : long ? "" : m[3];
+      const body = (title ? `<div class="ftitle">${inl(title)}</div>` : "") + (st || long ? `<div class="fdetail">${fmtItem(st ? st.detail : m[3])}</div>` : "");
+      const head = (cls, stamp) => `<div class="finding${sev ? " " + sev : ""}${cls}"><div class="fhead">${tag}<span class="fnum">${m[1]}</span>${stamp}</div>`;
+      // In a fix report a finding counts as fixed unless its own words say otherwise.
+      const auto = fixMode && !NOT_FIXED.test(m[3]) && !(st && !st.fixed);
+      if (fb ? /^\s+/.test(next) && BUL.test(next) : BUL.test(next)) {
+        fnd = true; fndBul = !!fb; fFixed = tailFixed || (st ? st.fixed : FIXED_LINE.test(m[3])); tailFixed = false; fAuto = auto;
         fAt = out.length; fOpen = head("", ""); fOpenFixed = head(" fixed", FIXED_STAMP());
-        out += fOpen + (m[3] ? `<div class="ftitle">${inl(m[3])}</div>` : "");
+        out += fOpen + body;
+      } else if (st || fb && !tailFixed && m[3] && !FIXED_LINE.test(m[3])) {
+        out += (st && st.fixed || auto ? head(" fixed", FIXED_STAMP()) : head("", "")) + body + `</div>`;
       } else if (tailFixed) { tailFixed = false; out += `<div class="fline fixed">${tag}<span class="fnum">${m[1]}</span>${FIXED_STAMP()}<span>${inl(m[3])}</span></div>`; }
       else if (FIXED_LINE.test(m[3])) out +=`<div class="fline fixed">${tag}<span class="fnum">${m[1]}</span>${FIXED_STAMP()}${m[3].replace(FIXED_LINE, "").trim() ? `<span>${inl(m[3].replace(FIXED_LINE, "").trim())}</span>` : ""}</div>`;
-      else out += `<div class="fline">${tag}<span class="fnum">${m[1]}</span>${m[3] ? `<span>${inl(m[3])}</span>` : ""}</div>`;
+      else out += `<div class="fline${auto ? " fixed" : ""}">${tag}<span class="fnum">${m[1]}</span>${auto ? FIXED_STAMP() : ""}${m[3] ? `<span>${inl(m[3])}</span>` : ""}</div>`;
     }
     else if (h) out += `<div class="h h${h[1].length}">${inl(l)}</div>`;
     else if ((m = l.match(/^&gt;\s?(.*)/))) out += `<div class="quote">${fmtItem(m[1])}</div>`;
@@ -4975,6 +5032,7 @@ function fmtMsgRaw(text) {
       const isFix = fnd && /^(?:\*\*)?Fix:/.test(li[3]);
       if (fnd && !li[1]) inFix = isFix;
       if (fnd && !li[1] && FIXED_ROW.test(li[3])) fFixed = true;
+      if (fnd && fAuto && !li[1] && NOT_FIXED_ROW.test(li[3])) fAuto = false;
       const cls = isFix ? " fix" : fnd && inFix ? " fix-x" : "";
       const ind = li[1] ? ` style="margin-left:${Math.min(li[1].length, 8) / 2}em"` : "";
       out += /^\d/.test(li[2]) ? `<div class="li num${cls}"${ind}><span class="n">${li[2]}</span>${fmtItem(li[3], 1)}</div>` : `<div class="li${cls}"${ind}>${fmtItem(li[3], 1)}</div>`;

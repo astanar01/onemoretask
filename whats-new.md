@@ -1,5 +1,11 @@
 # What's new
 
+## 2026-11-28
+
+- When a check of a fix comes back, each finding now shows in its own box, like the review's findings, with a big green Fixed when it was fixed.
+- When Claude says it fixed the findings, each fixed one now always gets the big green Fixed, however Claude wrote it. Ones it skipped do not.
+- When the check of a fix finds nothing wrong, the button now says Send check to Claude. Claude then only reads it and finishes the task, instead of being told to fix things again.
+
 ## 2026-11-27
 
 - Antigravity cards and Antigravity code reviews now run in Auto, like Claude cards, so they stop to ask you much less. Safe steps just happen; only risky ones still ask on the card. Cards that may only read keep asking first, so they still cannot change your project.
