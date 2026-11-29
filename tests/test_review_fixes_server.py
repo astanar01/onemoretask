@@ -506,6 +506,36 @@ server.handback(p7, "t1")
 check(handed and "Make the fixes" in handed[0] and "Fix the findings you agree with" in handed[0],
       "a fix check with an open finding still asks for fixes")
 
+# Two send-backs at once (two windows, or a card message waking the card) go through the card lock one at a time,
+# on the path the page's button uses (handback_logged) as well as handback.
+A(p7.board, "t1", "review", server.FIX_CHECK_STARTED + " (sonnet, session fc3)", "you", session="fc3", cli="codex")
+A(p7.board, "t1", "done", "Fix check passed.\n\n- Finding 1 (major): fixed, behavior kept (re-ran it).", "claude", session="fc3")
+for fn in (server.handback_logged, server.handback):
+    server.WATCH.cache.pop((p7.id, "t1"), None)
+    n0, live, peak, calls, errs = len(server.reports.read(p7.board, "t1")), [0], [0], [], []
+
+    def slow_resume(p, info, message):
+        live[0] += 1
+        peak[0] = max(peak[0], live[0])
+        time.sleep(0.3)
+        live[0] -= 1
+        calls.append(message)
+        return "w3"
+    server.resume = slow_resume
+
+    def go():
+        try:
+            fn(p7, "t1")
+        except (PermissionError, LookupError) as e:
+            errs.append(type(e).__name__)
+    ts = [threading.Thread(target=go) for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    added = len(server.reports.read(p7.board, "t1")) - n0
+    check(peak[0] == 1 and len(calls) == 1 and added == 1 and len(errs) == 1,
+          f"{fn.__name__}: two send-backs at once wake the worker once (peak={peak[0]} calls={len(calls)} "
+          f"lines={added} refused={errs})")
+
 if os.name == "posix":
     for name, kill in (("Run app stop", server._kill), ("Codex turn stop", server.codex._kill)):
         pidfile = os.path.join(TMP, f"child-{len(name)}.pid")

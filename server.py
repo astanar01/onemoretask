@@ -2149,15 +2149,16 @@ def review_worker(log, t):
 FIX_CHECK_STARTED = "Fix check started by the board"
 
 
-@one_per_card
 def handback(p, task_id, text=""):
     """Send the last code review's findings to the session that did the work, e.g. a Codex review back to the Claude
     session. The card follows that session again. `text` is the user's word on which findings to fix."""
     return handback_logged(p, task_id, text)[0]
 
 
+@one_per_card
 def handback_logged(p, task_id, text=""):
-    """handback, also returning the card line it wrote: the page's pending copy must match it or it never clears."""
+    """handback, also returning the card line it wrote: the page's pending copy must match it or it never clears.
+    The card lock lives here, the one both handback and /api/agent/handback go through."""
     state = load_tasks(p)
     t = next((x for x in state["tasks"] if x["id"] == task_id), None)
     if not t or not t.get("agent"):
