@@ -1,5 +1,9 @@
 # What's new
 
+## 2026-11-29
+
+- When Claude asks you to pick from sounds or pictures in a question with several parts, each one now shows under the part it belongs to, not all under the last part.
+
 ## 2026-11-28
 
 - When a check of a fix comes back, each finding now shows in its own box, like the review's findings, with a big green Fixed when it was fixed.

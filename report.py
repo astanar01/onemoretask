@@ -43,7 +43,8 @@ send button, and the answer arrives as one line per part: "<part> → <option>".
 Add `--image <file>` (repeatable) to attach screenshots; they show on the card. An `--image` placed after
 a `--part` belongs to that part and shows right under its question; one before the first `--part` shows
 under the whole message. `--attach <file>` (repeatable, placed the same way) attaches any other file: a
-sound file (.wav, .mp3, .ogg, .flac, .m4a, .aac, .opus) gets a player on the card.
+sound file (.wav, .mp3, .ogg, .flac, .m4a, .aac, .opus) gets a player on the card. A file placed in one part
+but named like a choice of exactly one other part (depart_1.wav, choice "depart_1") moves to that part.
 --board is the project's board folder; without it, the board of the git repo
 containing the current directory.
 
@@ -65,6 +66,7 @@ import reports
 
 STATUSES = ("progress", "question", "done")
 TYPED_TEXT = re.compile(r"\b(type|write|tell me|name it|enter|I will)\b", re.I)
+LABEL_MARK = re.compile(r"^\s*[A-Za-z0-9]{1,2}[.)]\s+")  # "A. " / "a) " / "1. " before a choice's name
 
 args, files, board, lang, options, parts, msg_file = [], [], None, None, [], [], None
 it = iter(sys.argv[1:])
@@ -198,6 +200,24 @@ def store(paths):
     return names
 
 
+def owner(path):
+    """The one part with a choice named like this file (depart_1.wav -> "depart_1"), else None."""
+    stem = os.path.splitext(os.path.basename(path))[0].strip().lower()
+    hits = {i for i, p in enumerate(parts) for o in p["options"] if LABEL_MARK.sub("", o).strip().lower() == stem}
+    return hits.pop() if len(hits) == 1 else None
+
+moved = []
+if parts:
+    # Ten sounds put after the last part all showed under it, none under part 1 whose choices they were.
+    placed = [[] for _ in parts]
+    for i, paths in enumerate(part_files):
+        for f in paths:
+            j = owner(f[0])
+            placed[i if j is None else j].append(f)
+            if j is not None and j != i:
+                moved.append(f"{os.path.basename(f[0])} -> part {j + 1}")
+    part_files = placed
+
 images = store(files)
 for p, paths in zip(parts, part_files if parts else []):
     if paths:
@@ -209,3 +229,5 @@ try:
 except PermissionError as e:
     refused(e)
 print(f"reported {'decision' if decision else 'card' if card else status} on task {task_id}" + (f" with {n_images} image(s)" if n_images else ""))
+if moved:
+    print("moved to the part with a choice of the same name: " + ", ".join(moved))

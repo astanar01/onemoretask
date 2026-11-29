@@ -112,6 +112,27 @@ r = cli("question", "Q", "--part", "1?", "--image", os.path.join(TMP, "missing.p
 check("refused: a missing part image", r.returncode != 0 and "missing.png" in r.stderr)
 check("card_lines tells agents to put a part's image after it", "--image <file> --option" in text)
 
+# The sender put every sound after the last part: each one named like a choice moves to that choice's part.
+snd = {}
+for name in ("depart_1", "depart_2", "arrive_1", "mix", "both"):
+    snd[name] = os.path.join(TMP, name + ".wav")
+    with open(snd[name], "wb") as f:
+        f.write(b"RIFF" + name.encode())
+r = cli("question", "Pick sounds", "--part", "1. Leaving sound", "--option", "depart_1", "--option", "A. depart_2",
+        "--option", "both", "--part", "2. Arriving sound", "--option", "arrive_1", "--option", "b) both",
+        *[x for k in ("depart_1", "depart_2", "arrive_1", "mix", "both") for x in ("--attach", snd[k])])
+check("cli accepts trailing sounds", r.returncode == 0 and "with 5 image(s)" in r.stdout)
+check("cli says which files moved", "depart_1.wav -> part 1" in r.stdout and "depart_2.wav -> part 1" in r.stdout
+      and "arrive_1" not in r.stdout)
+p1, p2 = reports.read(BOARD, "t1")[-1]["parts"]
+names = lambda p: sorted(n.split("-", 1)[1] for n in p.get("images", []))
+check("depart sounds show under part 1", names(p1) == ["depart_1.wav", "depart_2.wav"])
+check("arrive and unmatched sounds stay under part 2", names(p2) == ["arrive_1.wav", "both.wav", "mix.wav"])
+r = cli("question", "Q", "--part", "1?", "--attach", snd["arrive_1"], "--option", "x", "--option", "y",
+        "--part", "2?", "--option", "z", "--option", "w")
+check("a file with no matching choice stays where it was put",
+      names(reports.read(BOARD, "t1")[-1]["parts"][0]) == ["arrive_1.wav"] and "moved" not in r.stdout)
+
 # A button sends only its label, so an option asking for typed text is refused (exit 2) and nothing is posted.
 n = len(reports.read(BOARD, "t1"))
 r = cli("question", "Which name?", "--option", "A. Keep it", "--option", "C. Something else (I will type it)")
