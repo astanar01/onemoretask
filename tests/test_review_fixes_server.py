@@ -479,6 +479,20 @@ check(last["message"] == "Sent the fix check back to Claude: " + server.reports.
       f"hand-back of a clean fix check: its own card line ({last['message']!r})")
 check(server.reports.latest_user_text(p7.board, "t1") != server.reports.HANDBACK_CHECK_ASK,
       "the default read-it word is not taken as the user's language sample")
+# The page's Send button posts its default word when nothing was typed: still a read-only check, and the line the
+# board returns is the one it logged (the page's pending copy is matched against it, or the card stays stuck).
+server.WATCH.cache.pop((p7.id, "t1"), None)
+handed.clear()
+aid, line = server.handback_logged(p7, "t1", server.reports.HANDBACK_CHECK_ASK)
+last = server.reports.read(p7.board, "t1")[-1]
+check(handed and "do not change code" in handed[0] and "Make the fixes" not in handed[0],
+      "the page's default read-it word is a clean check hand-back, not a fix ask")
+check(line == last["message"] == "Sent the fix check back to Claude: " + server.reports.HANDBACK_CHECK_ASK,
+      f"handback_logged returns the logged card line ({line!r} vs {last['message']!r})")
+server.WATCH.cache.pop((p7.id, "t1"), None)
+handed.clear()
+server.handback(p7, "t1", server.reports.HANDBACK_ASK)
+check(handed and "do not change code" in handed[0], "the page's default fix word on a clean check is also no typed word")
 server.WATCH.cache.pop((p7.id, "t1"), None)
 handed.clear()
 server.handback(p7, "t1", "fix it anyway")

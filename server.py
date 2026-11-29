@@ -2153,6 +2153,11 @@ FIX_CHECK_STARTED = "Fix check started by the board"
 def handback(p, task_id, text=""):
     """Send the last code review's findings to the session that did the work, e.g. a Codex review back to the Claude
     session. The card follows that session again. `text` is the user's word on which findings to fix."""
+    return handback_logged(p, task_id, text)[0]
+
+
+def handback_logged(p, task_id, text=""):
+    """handback, also returning the card line it wrote: the page's pending copy must match it or it never clears."""
     state = load_tasks(p)
     t = next((x for x in state["tasks"] if x["id"] == task_id), None)
     if not t or not t.get("agent"):
@@ -2172,8 +2177,12 @@ def handback(p, task_id, text=""):
     if not s:
         raise LookupError("the session that did the work no longer exists")
     rev = CLI_NAMES.get(cli_of(info), "Claude")
+    # The page sends its default word when nothing was typed: that is no typed word, the board decides.
+    typed = text.strip()
+    if typed in (reports.HANDBACK_ASK, reports.HANDBACK_CHECK_ASK):
+        typed = ""
     # A fix check with nothing left open, sent back with no typed word: read it and finish, nothing to fix.
-    check = (not text.strip() and (log[i].get("message") or "").startswith(FIX_CHECK_STARTED)
+    check = (not typed and (log[i].get("message") or "").startswith(FIX_CHECK_STARTED)
              and not open_findings(findings[-1]))
     if check:
         ask = reports.HANDBACK_CHECK_ASK
@@ -2184,14 +2193,14 @@ def handback(p, task_id, text=""):
             "your done report saying the fix was checked and the task is finished. If you think something in it is "
             "wrong, say so on the card and ask before changing anything."])
     else:
-        ask = text.strip() or reports.HANDBACK_ASK
+        ask = typed or reports.HANDBACK_ASK
         message = "\n\n".join([f"A {rev} code review looked at your commits on this task. Its report:", findings[-1],
                                "The user says: " + ask, "Make the fixes: " + FIX_RULES])
     aid = resume(p, {"id": worker, "sessionId": s.get("sessionId")}, message + board_tail(p, task_id))
-    line = reports.HANDBACK_CHECK if check else reports.HANDBACK
-    reports.append(p.board, task_id, "reply", line.format(CLI_NAMES[cli_of(s)]) + ask, "you", session=aid)
+    line = (reports.HANDBACK_CHECK if check else reports.HANDBACK).format(CLI_NAMES[cli_of(s)]) + ask
+    reports.append(p.board, task_id, "reply", line, "you", session=aid)
     WATCH.expect(p, task_id, aid)
-    return aid
+    return aid, line
 
 
 # A finding a review leaves open, as the page's reviewFindings reads it: a "Finding 2 (major): title" line with bullets
@@ -5991,7 +6000,8 @@ class Handler(SimpleHTTPRequestHandler):
             elif path == "/api/agent/review":
                 self._json(200, {"id": review(project(body["p"]), body["taskId"], body.get("model") or "")})
             elif path == "/api/agent/handback":
-                self._json(200, {"id": handback(project(body["p"]), body["taskId"], body.get("text") or "")})
+                aid, line = handback_logged(project(body["p"]), body["taskId"], body.get("text") or "")
+                self._json(200, {"id": aid, "message": line})
             elif path == "/api/update":
                 old, new = UPDATER.pull()
                 self._json(200, {"ok": True, "from": old, "to": new, "restarting": old != new})

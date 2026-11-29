@@ -3,6 +3,7 @@
 ## 2026-11-29
 
 - When Claude asks you to pick from sounds or pictures in a question with several parts, each one now shows under the part it belongs to, not all under the last part.
+- After you send a fix check back to Claude, the chat no longer gets stuck on "1 step" once Claude is finished. You can move the card to done without reloading the page. Claude is also told to only read the check, not to fix things again.
 
 ## 2026-11-28
 

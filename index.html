@@ -4084,7 +4084,9 @@ async function sendFindingsBack(t, pick, keep) {
   setStatus(check ? window.t("Sending the fix check to {name}…", { name: to }) : window.t("Sending the findings to {name}…", { name: to }));
   refreshAgent(t); render();
   try {
-    await post("/api/agent/handback", { p: P, taskId: t.id, text });
+    const res = await post("/api/agent/handback", { p: P, taskId: t.id, text });
+    // The board picks the card line (it may judge the check differently): the pending copy must match it or it never clears.
+    if (res && typeof res.message === "string") pm.message = res.message;
     pm.state = "sent";
     setStatus(check ? window.t("{name} is reading the fix check", { name: to }) : window.t("{name} is fixing the review findings", { name: to }));
   } catch (e) {
