@@ -808,7 +808,8 @@ def plan_lines(report, folder, on_codex=False, cli=None):
             f"2. **draft**: write `{folder}/spec.md` from the brief, one section at a time. Number every point the "
             "finished work must meet (S1, S2, ...): one thing a person can check, in plain sentences. Give each point "
             "its check: `test` (say unit or integration), `picture` or `real run`. Use `test` whenever a test can "
-            "prove it. Then: how it works, what changes in which file, the data, the edge cases. Ask the user only "
+            "prove it, and choose the fewest checks: one test file and one run may hold the cases of several points. "
+            "Then: how it works, what changes in which file, the data, the edge cases. Ask the user only "
             "about real trade-offs.",
             f"3. **review**: you know too much to see the holes, so start fresh reviewers with {fresh}, with no history "
             "of this chat. Give each ONLY the paths it needs, what to look for and how to hand back its report "
@@ -863,8 +864,9 @@ def build_lines(report, folder, plan_id):
             f"prove it. If your notes are a recap, the plan is `{folder}/plan.md`: post the list with finished tasks "
             "already `done` and carry on from there. If you have no plan at all, stop and ask with a `question` report. "
             "Work in this order:",
-            "1. Start: run the tests near this work. Post what fails already in a `progress` report: those failures are "
-            "not yours, unless a spec point needs them fixed. Post the task list to this card's pane: write the JSON in "
+            "1. Start: run once the tests for the files the plan will change: when the project's instructions name a "
+            "test picker, run it with those files as arguments and run what it lists. Post what fails already in a "
+            "`progress` report: those failures are not yours, unless a spec point needs them fixed. Post the task list to this card's pane: write the JSON in "
             f"$TMPDIR with the Write tool, then `{report} plan --file <update.json>`: "
             '{"goal": "...", "phase": "tests", "nodes": [{"id": "T1", "kind": "task", "label": "...", "status": "open"}]}.',
             "2. Tests: for each spec point whose check is `test`, write its unit or integration test and put the point's "
@@ -873,10 +875,12 @@ def build_lines(report, folder, plan_id):
             "already, keep it and say so on the card; if not, rewrite it so it can fail. If a point needs a test tool the "
             "project does not have, ask with a `question` report. In a worktree, commit the tests alone. With no worktree, "
             "do not commit failing tests to the shared branch: commit them with the code at the end. Outside a git "
-            "repository, commit nothing. Post a `progress` saying how many fail. One test per point here outranks any "
+            "repository, commit nothing. Post a `progress` saying how many fail. That failing run is each new test's "
+            "negative control: do not run it again later with the fix switched off. One test per point here outranks any "
             "\"fewest tests\" rule, on this card only.",
             "3. Code: set phase `code`. Do the tasks in order, setting each node `working` then `done`. Write the "
-            "production code and run the tests until all of step 2's tests and the tests that cover the changed code "
+            "production code. While coding, re-run only the step-2 tests of the task at hand; before `done`, run all "
+            "step-2 tests and the tests for the changed files (the picker's list, if any) once, and fix until they "
             "pass. Never weaken, skip or delete a spec test to get there: if one is wrong, say why on the card first. If "
             "the same failure survives 3 tries, ask with a `question` report.",
             "4. Other checks: do each `picture` and `real run` point and attach pictures with --image. If one fails, go "
@@ -891,7 +895,8 @@ def build_reminder(p, t):
     plan_id = build_source(t)
     return (f"Reminder: this is a Build card for plan card {plan_id}. Spec: `{reports.plan_dir(p.board, plan_id)}/spec.md`. "
             "Order: tests from the spec with no production code, see them fail, then code until all pass, then the "
-            "picture and real-run checks. Never weaken a spec test to get green. If you lost your place, your phase and "
+            "picture and real-run checks. While coding, re-run only the task's own tests; run the full set once before "
+            "`done`. Never weaken a spec test to get green. If you lost your place, your phase and "
             f"ticked tasks are in `{reports.plan_path(p.board, t['id'])}`, and the tests you already wrote are in the code. "
             f"Keep the pane current with `{report_cmd(p, t['id'])} plan --file <update.json>`, with the JSON in $TMPDIR. "
             "If a reply asks for more after phase `done`, set phase `code`.")

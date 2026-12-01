@@ -1,5 +1,9 @@
 # What's new
 
+## 2026-12-01
+
+- Build cards now run fewer tests and wait less.
+
 ## 2026-11-29
 
 - When Claude asks you to pick from sounds or pictures in a question with several parts, each one now shows under the part it belongs to, not all under the last part.
