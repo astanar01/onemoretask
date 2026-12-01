@@ -267,6 +267,29 @@ try:
 except Exception as e:
     check("S20 a reply on a card with a bad buildOf does not raise", False, repr(e))
 
+# --- fewer test runs (build card mx4vfh6yo525o of plan mx4u3y4n4z4xz): MTn = its spec point Sn.
+# The sentences are split across string pieces in server.py, so every check reads the joined text.
+BL = "\n".join(server.build_lines("R", "/b/plans/plan1", "plan1"))
+draft = element(PL, "2. **draft**")
+T_F = ("1. Start: run once the tests for the files the plan will change: when the project's instructions name a "
+       "test picker, run it with those files as arguments and run what it lists.")
+T_G = "That failing run is each new test's negative control: do not run it again later with the fix switched off."
+T_H = ("Write the production code. While coding, re-run only the step-2 tests of the task at hand; before `done`, run "
+       "all step-2 tests and the tests for the changed files (the picker's list, if any) once, and fix until they pass.")
+T_I = ("Use `test` whenever a test can prove it, and choose the fewest checks: one test file and one run may hold the "
+       "cases of several points.")
+T_J = "While coding, re-run only the task's own tests; run the full set once before `done`."
+check("MT26 build step 1 runs the tests for the files the plan will change, once",
+      T_F in BL and "run the tests near this work" not in BL and "Post what fails already in a `progress` report" in BL, BL[:900])
+check("MT27 build step 2: the failing run is the negative control; one test per point stays",
+      "Post a `progress` saying how many fail. " + T_G in BL
+      and 'One test per point here outranks any "fewest tests" rule, on this card only.' in BL, BL)
+check("MT28 build step 3 re-runs only the task's tests while coding, all once before done",
+      T_H in BL and "run the tests until all of step 2's tests and the tests that cover the changed code pass" not in BL, BL)
+check("MT29 plan step 2 asks for the fewest checks", T_I in draft and "Use `test` whenever a test can prove it. " not in draft, draft)
+check("MT30 the Build reminder says re-run only the task's own tests",
+      "then the picture and real-run checks. " + T_J in tail and "tests from the spec with no production code" in tail, tail)
+
 
 # --- the guard
 def guard(tid, path, tool="Write", cwd=project):
